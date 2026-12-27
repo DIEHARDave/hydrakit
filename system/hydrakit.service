@@ -1,0 +1,13 @@
+[Unit]
+Description=HydraKit: plugin installs and repairs
+Wants=network-online.target
+After=network-online.target config_guard.service hydrakit-repair.service moonraker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/sovol/hydrakit/hydrakit.py run
+# Plugin installers restart services; a stop must not kill them half way.
+KillMode=none
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=HydraKit: keep its lines in printer.cfg and moonraker.conf
+# After Sovol's config_guard, which may put Sovol's printer.cfg back, and
+# before Klipper and Moonraker read the files. Also started by
+# hydrakit-printer.path and hydrakit-moonraker.path when a file changes.
+After=local-fs.target config_guard.service
+Before=klipper.service moonraker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/sovol/hydrakit/hydrakit.py repair
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

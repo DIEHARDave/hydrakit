@@ -1,0 +1,8 @@
+#!/bin/sh
+# HydraKit: called by dpkg (/etc/dpkg/dpkg.cfg.d/hydrakit) after every
+# package operation. Never fails: dpkg would report the package as broken.
+H=/home/sovol/hydrakit/hydrakit.py
+if [ -f "$H" ] && [ -x /usr/bin/python3 ]; then
+    /usr/bin/python3 "$H" repair --dpkg > /dev/null 2>&1
+fi
+exit 0

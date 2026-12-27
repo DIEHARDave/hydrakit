@@ -1,0 +1,9 @@
+[Unit]
+Description=HydraKit: check printer.cfg when it changes
+
+[Path]
+PathChanged=/home/sovol/printer_data/config/printer.cfg
+Unit=hydrakit-repair.service
+
+[Install]
+WantedBy=multi-user.target

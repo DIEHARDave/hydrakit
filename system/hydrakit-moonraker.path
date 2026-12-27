@@ -1,0 +1,9 @@
+[Unit]
+Description=HydraKit: check moonraker.conf when it changes
+
+[Path]
+PathChanged=/home/sovol/printer_data/config/moonraker.conf
+Unit=hydrakit-repair.service
+
+[Install]
+WantedBy=multi-user.target

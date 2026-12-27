@@ -1,0 +1,9 @@
+[Unit]
+Description=HydraKit: run when the plugin choices are saved
+
+[Path]
+PathChanged=/home/sovol/printer_data/config/hydrakit_plugins.cfg
+Unit=hydrakit.service
+
+[Install]
+WantedBy=multi-user.target
