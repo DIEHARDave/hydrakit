@@ -1,0 +1,110 @@
+# HydraKit for the Sovol M1D
+
+> **EXPERIMENTAL.** Tested on an emulated M1D and against Sovol's V1.8.6
+> update package. Not yet run on a real printer.
+
+HydraKit adds plugins with software updates to the Sovol M1D's own firmware.
+You install it once. After that you turn plugins on and off from Mainsail or
+with a macro, and Mainsail's update manager keeps HydraKit and the plugins up
+to date.
+
+HydraKit is not from Sovol. It leaves Sovol's Klipper, Moonraker and
+mainboard firmware as they are.
+
+## Install
+
+Over SSH, as the `sovol` user:
+
+```
+git clone https://github.com/DIEHARDave/hydrakit ~/hydrakit
+~/hydrakit/install.sh
+```
+
+Nothing is restarted while a print is running.
+
+## Plugins
+
+| Macro | What it does |
+| --- | --- |
+| `PLUGINS` | A window with every plugin: turn it on or off, and its updates |
+| `LIST_PLUGINS` | The same list in the console |
+| `ENABLE_PLUGIN NAME=...` | Installs a plugin |
+| `DISABLE_PLUGIN NAME=...` | Removes it |
+| `UPDATE_ALL` | Installs every waiting plugin update |
+
+The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
+Mainsail's config files. Installs and removals wait for a running print to
+finish. `logs/hydrakit.log` says what was done.
+
+## Klipper and Moonraker stay Sovol's
+
+Sovol's Klipper has the head changer, the feeder and the cameras in it, as
+changes that exist only on the printer. Moonraker's update manager would
+offer to update or "recover" it, and that would throw those changes away.
+
+With HydraKit, Klipper and Moonraker are listed in the update manager but
+can't be updated, recovered or rolled back there, and "Update all" leaves
+them alone. The operating system's packages are not listed. If HydraKit's
+Moonraker component ever fails to load, HydraKit turns the update manager
+off until it loads again.
+
+## Sovol's firmware updates
+
+A firmware update from Sovol replaces `printer.cfg` and `moonraker.conf`
+with Sovol's own and keeps only the saved calibration. HydraKit needs one
+line in each of those files, and it puts that line back, together with the
+`[include]` lines of your plugins:
+
+- during the firmware update itself, before Klipper is started again;
+- at every boot, after Sovol's own config check;
+- when either file changes, for example after a Factory reset.
+
+It then runs each plugin's installer again, so the plugins are whole.
+
+**Your own edits to `printer.cfg` and `moonraker.conf` are still lost in a
+firmware update**, as they are without HydraKit. Only `[include]` lines come
+back. Put your own settings in a file of your own and include it.
+
+### Recovery stick
+
+If HydraKit is gone altogether, for example after the firmware was installed
+from scratch, a USB stick puts it back without SSH or a network:
+
+```
+python3 ~/hydrakit/hydrakit.py make-stick /path/to/the/stick
+```
+
+Do this once, while HydraKit is installed. Later, put the stick in the
+printer and wait a minute: HydraKit installs itself from the stick and then
+installs your plugins again. Without a stick, run the two install commands
+above.
+
+## Uninstall
+
+```
+~/hydrakit/uninstall.sh
+```
+
+Add `--plugins` to remove the plugins as well. `printer.cfg` and
+`moonraker.conf` are left exactly as Sovol's.
+
+## Adding a plugin to the list
+
+`plugins.moonraker.conf` has one Moonraker `[update_manager NAME]` section
+per plugin, with a few options of HydraKit's own:
+
+```
+[update_manager my-plugin]
+type: git_repo
+path: ~/my-plugin
+origin: https://github.com/me/my-plugin.git
+primary_branch: main
+managed_services: klipper
+hydrakit_title: My plugin
+hydrakit_description: One line for the PLUGINS window
+hydrakit_install: install.sh
+hydrakit_uninstall: uninstall.sh
+```
+
+An installer must be safe to run twice: HydraKit runs it again after a
+firmware update. It runs as the `sovol` user.
