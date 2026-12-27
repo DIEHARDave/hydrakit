@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/hydrakit-logo-dark.png">
+    <img src="docs/logo/hydrakit-logo.png" alt="HydraKit logo: six teal serpents around an orange one, each with a hot end for a snout" width="520">
+  </picture>
+</p>
+
 # HydraKit for the Sovol M1D
 
 > **EXPERIMENTAL.** Tested on an emulated M1D and against Sovol's V1.8.6
