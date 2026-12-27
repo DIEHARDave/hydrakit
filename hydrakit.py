@@ -721,6 +721,8 @@ def load_registry():
             # Listed only where it's installed (or chosen), so it can be
             # turned off there; hidden everywhere else.
             "retired": flag(o, "retired"),
+            # The installer has to run again after each update.
+            "rerun_install": kind == "git" and flag(o, "rerun_install"),
             # What Moonraker gets: the section without HydraKit's options.
             "moonraker": [(k, v) for k, v in parser.items(section)
                           if not k.startswith(OPTION_PREFIX)],
@@ -741,6 +743,8 @@ def load_state():
     # Plugins whose install failed: tried again at the next run.
     state.setdefault("failed", {})
     state.setdefault("includes", {})
+    # The commit each rerun_install plugin's installer last ran for.
+    state.setdefault("commits", {})
     return state
 
 
@@ -1161,6 +1165,20 @@ def remove_web_plugin(p):
     return True
 
 
+def head_commit(p):
+    return user_output(["git", "rev-parse", "HEAD"], p["abspath"])
+
+
+def run_installer_again(p, state):
+    commit = head_commit(p)
+    if not run_plugin_script(p, "install"):
+        log("  it failed; see above")
+        return
+    if p["rerun_install"] and commit:
+        state["commits"][p["name"]] = commit
+        save_state(state)
+
+
 def install_plugin(p, state):
     log("Installing %s" % p["title"])
     # Marked as failed until it has finished: a run cut short (power) leaves
@@ -1174,6 +1192,8 @@ def install_plugin(p, state):
         return
     state.setdefault("failed", {}).pop(p["name"], None)
     state["installed"][p["name"]] = {"installed_at": int(time.time())}
+    if p["rerun_install"]:
+        state["commits"][p["name"]] = head_commit(p)
     save_state(state)
     log("  %s installed" % p["title"])
 
@@ -1189,6 +1209,7 @@ def remove_plugin(p, state):
         shutil.rmtree(p["abspath"])
     state["installed"].pop(p["name"], None)
     state.setdefault("failed", {}).pop(p["name"], None)
+    state["commits"].pop(p["name"], None)
     save_state(state)
     log("  %s removed" % p["title"])
 
@@ -1449,14 +1470,21 @@ def sync_plugins(state, moonraker_restart):
     # of theirs went with it.
     again = [p for p in plugins if state.get("reinstall")
              and installed[p["name"]] and choices[p["name"]]]
-    if todo or again:
+    # Moonraker only pulls a plugin's new version. Some need their installer
+    # after that (hydrakit-afc: the AFC commit it was tested with).
+    updated = [p for p in plugins if p["rerun_install"] and p not in again
+               and installed[p["name"]] and choices[p["name"]]
+               and head_commit(p) != state["commits"].get(p["name"])]
+    if todo or again or updated:
         wait_moonraker(300)
         wait_until_idle()
         for p in again:
             log("Running %s's installer again (Sovol's config files came "
                 "back)" % p["title"])
-            if not run_plugin_script(p, "install"):
-                log("  it failed; see above")
+            run_installer_again(p, state)
+        for p in updated:
+            log("Running %s's installer again (new version)" % p["title"])
+            run_installer_again(p, state)
         for p in todo:
             if choices[p["name"]]:
                 install_plugin(p, state)

@@ -38,6 +38,7 @@ Nothing is restarted while a print is running.
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
+| `hydrakit-afc` | EXPERIMENTAL, never tested on a real printer: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
 Mainsail's config files. Installs and removals wait for a running print to
@@ -114,7 +115,8 @@ hydrakit_uninstall: uninstall.sh
 ```
 
 An installer must be safe to run twice: HydraKit runs it again after a
-firmware update. It runs as the `sovol` user.
+firmware update. It runs as the `sovol` user. With `hydrakit_rerun_install: yes`
+it also runs again after every update of the plugin, once no print is running.
 
 A web interface is a `type: web` section instead: a GitHub release zip that
 HydraKit unpacks into `path`, and that Moonraker then keeps up to date.

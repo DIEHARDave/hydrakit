@@ -35,6 +35,7 @@
 
 from __future__ import annotations
 import asyncio
+import configparser
 import json
 import logging
 import pathlib
@@ -65,6 +66,15 @@ SOVOL_NOTE = "Part of Sovol's firmware: updated by Sovol's firmware updates"
 # run can restart Moonraker when the update manager entries change.
 SKIP_ALL = ("system",) + SOVOL_APPS
 LAST = ("hydrakit",)
+# (key, value, reason): a repo Moonraker can't update, so Update all skips it.
+UPDATE_PROBLEMS = (
+    ("is_valid", False, "not a valid install"),
+    ("is_dirty", True, "repo has local changes"),
+    ("corrupt", True, "repo is corrupt"),
+    ("detached", True, "repo is on a detached HEAD"),
+    ("channel_invalid", True, "configured channel is invalid"),
+)
+DOWNLOAD_RE = re.compile(r"^Downloading .*\[\d+%\]$")
 
 
 def has_update(info: Dict[str, Any]) -> bool:
@@ -87,7 +97,7 @@ def update_problem(info: Dict[str, Any]) -> Optional[str]:
 
 
 
-
+# Rough advance widths (1/2048 em) of Roboto uppercase, the button font
 # in Mainsail and Fluidd, plus Vuetify's button letter-spacing. Only
 # used to pad the PLUGINS window's name buttons to about equal width.
 _GLYPH_W = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -424,7 +434,32 @@ class HydraKit:
                     logging.info(f"hydrakit: refresh {name}: {e}")
         umgr.cmd_helper.notify_update_refreshed()
 
+    def _after_update(self, app: str) -> None:
+        """Starts hydrakit.service when a plugin was updated that needs its
+        installer run again (hydrakit_rerun_install). hydrakit.py compares
+        the commits, so one start too many does nothing."""
+        try:
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read_string(REGISTRY.read_text())
+            installed = self._installed()
+            for section in parser.sections():
+                name = section.split(None, 1)[-1]
+                if (parser.get(section, "hydrakit_rerun_install",
+                               fallback="").strip().lower() in ON_WORDS
+                        and installed.get(name.lower())
+                        and app in (name, "full")):
+                    # Saving the file starts it (hydrakit.path).
+                    text = selection().read_text()
+                    selection().write_text(text)
+                    logging.info(f"hydrakit: {name} was updated, its "
+                                 "installer runs again")
+                    return
+        except Exception as e:
+            logging.info(f"hydrakit: after the update of {app}: {e}")
+
     def _on_update_response(self, notification: Dict[str, Any]) -> None:
+        if notification.get("complete"):
+            self._after_update(str(notification.get("application", "")))
         # UPDATE_ALL from the console: show the progress there too.
         if not self._console_run:
             return
@@ -557,7 +592,6 @@ class HydraKit:
         paths: Dict[str, Tuple[str, pathlib.Path]] = {}
         state_only = set()
         try:
-            import configparser
             parser = configparser.ConfigParser(interpolation=None)
             parser.read_string(REGISTRY.read_text())
             for section in parser.sections():
@@ -635,10 +669,6 @@ class HydraKit:
         self._respond(msg)
         return {"name": name, "enabled": enabled, "changed": changed,
                 "message": msg}
-
-    async def _ep_github(self, web_request: Any) -> Dict[str, Any]:
-        url = web_request.get_str("url")
-        accept = web_request.get_str("accept", "application/vnd.github+json")
 
     # ------------------------------------------------------- PLUGINS menu
     #
