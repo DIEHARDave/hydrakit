@@ -942,7 +942,8 @@ def install_git_plugin(p):
     path = p["abspath"]
     if not os.path.exists(path):
         wait_clock()
-        if not run_logged(["git", "clone", "--branch", p["branch"], "--",
+        if not run_logged(["git", "clone", "-q", "--branch", p["branch"],
+                           "--",
                            p["repo"], path], cwd=HOME, as_user=True):
             log("  could not download %s" % p["repo"])
             return False
@@ -1400,6 +1401,10 @@ def macros_missing():
     deadline = time.time() + 60
     while True:
         try:
+            # While Klipper starts (a plugin's installer has just restarted
+            # it) its list is short, which would look like missing macros.
+            if moonraker("GET", "/server/info")["klippy_state"] != "ready":
+                raise ValueError("Klipper is not ready")
             loaded = moonraker("GET", "/printer/objects/list")["objects"]
             break
         except (OSError, ValueError, KeyError):

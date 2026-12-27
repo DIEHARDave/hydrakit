@@ -35,6 +35,7 @@ Nothing is restarted while a print is running.
 | Plugin | What it is |
 | --- | --- |
 | `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
+| `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 
