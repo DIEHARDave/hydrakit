@@ -555,6 +555,7 @@ class HydraKit:
         except (OSError, ValueError):
             pass
         paths: Dict[str, Tuple[str, pathlib.Path]] = {}
+        state_only = set()
         try:
             import configparser
             parser = configparser.ConfigParser(interpolation=None)
@@ -562,6 +563,10 @@ class HydraKit:
             for section in parser.sections():
                 m = re.match(r"update_manager\s+(\S+)$", section)
                 path = parser.get(section, "path", fallback="")
+                if m and parser.get(section, "hydrakit_keep_stock",
+                                    fallback="").strip().lower() == "yes":
+                    # Sovol's own copy is in that folder on every printer
+                    state_only.add(m.group(1).lower())
                 if m and path:
                     paths[m.group(1).lower()] = (
                         parser.get(section, "type", fallback=""),
@@ -571,7 +576,8 @@ class HydraKit:
         result: Dict[str, bool] = {}
         for name, (kind, path) in paths.items():
             marker = ".git" if kind == "git_repo" else "release_info.json"
-            result[name] = name in state or path.joinpath(marker).exists()
+            result[name] = name in state or (
+                name not in state_only and path.joinpath(marker).exists())
         for name in state:
             result[name.lower()] = True
         return result

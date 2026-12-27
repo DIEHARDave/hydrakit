@@ -48,6 +48,7 @@ import configparser
 import contextlib
 import fcntl
 import glob
+import importlib.util
 import json
 import os
 import pwd
@@ -59,6 +60,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import zipfile
 
 REPO_DIR = os.path.dirname(os.path.realpath(__file__))
 REGISTRY = os.path.join(REPO_DIR, "plugins.moonraker.conf")
@@ -95,6 +97,10 @@ STATE = os.path.join(WORK_DIR, "state.json")
 GENERATED_SAVED = os.path.join(WORK_DIR, "hydrakit.conf.saved")
 SELECTION_SAVED = os.path.join(WORK_DIR, "hydrakit_plugins.cfg.saved")
 BACKUP_DIR = os.path.join(WORK_DIR, "before-hydrakit")
+# What a plugin replaced (Sovol's Mainsail), for when it is removed.
+STOCK_KEEP = os.path.join(WORK_DIR, "stock")
+STAGING = os.path.join(WORK_DIR, "staging")
+HOOKS_DIR = os.path.join(REPO_DIR, "hooks")
 RUN_LOCK = os.path.join(WORK_DIR, ".run.lock")
 EDIT_LOCK = os.path.join(WORK_DIR, ".edit.lock")
 LOG = os.path.join(DATA_DIR, "logs", "hydrakit.log")
@@ -130,6 +136,7 @@ AFTER_UPDATE_DELAY = 120
 
 CLOCK_VALID_AFTER = 1790000000  # 2026-09-21; the M1D has no clock battery
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 OPTION_PREFIX = "hydrakit_"
 INCLUDE_LINE_RE = re.compile(r"^\[include\s+([^\]]+)\]\s*$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -675,9 +682,16 @@ def load_registry():
         o = dict(parser.items(section))
         name = m.group(1) if m else ""
         path = os.path.realpath(expand(o.get("path", "")))
+        kind = {"git_repo": "git", "web": "web"}.get(o.get("type"))
+        hook = o.get(OPTION_PREFIX + "hook", "")
         if (not m or not NAME_RE.match(name) or name == SELF_NAME
                 or name in ("klipper", "moonraker", "system")
-                or o.get("type") != "git_repo" or not o.get("origin")
+                or kind is None
+                or (kind == "git" and not o.get("origin"))
+                or (kind == "web" and not GITHUB_REPO_RE.match(
+                    o.get("repo", "")))
+                or (hook and not (NAME_RE.match(hook) and os.path.isfile(
+                    os.path.join(HOOKS_DIR, hook + ".py"))))
                 or not path.startswith(HOME + "/")):
             log("Skipping an invalid entry in %s: [%s]"
                 % (os.path.basename(REGISTRY), section))
@@ -686,13 +700,24 @@ def load_registry():
             "name": name,
             "title": o.get(OPTION_PREFIX + "title", name),
             "description": o.get(OPTION_PREFIX + "description", ""),
-            "repo": o["origin"],
+            "kind": kind,
+            # git: the clone URL. web: the GitHub project's page; its
+            # releases are read from "github" (owner/name).
+            "repo": (o["origin"] if kind == "git"
+                     else "https://github.com/" + o["repo"]),
+            "github": o.get("repo", ""),
+            "asset": o.get(OPTION_PREFIX + "asset", name + ".zip"),
+            "persistent_files": o.get("persistent_files", "").split(),
+            "hook": hook,
+            "keep_stock": flag(o, "keep_stock"),
             "path": o["path"],
             "abspath": path,
             "branch": o.get("primary_branch", "master"),
             "channel": o.get("channel", "stable"),
-            "install": o.get(OPTION_PREFIX + "install", "install.sh"),
-            "uninstall": o.get(OPTION_PREFIX + "uninstall", "uninstall.sh"),
+            "install": (o.get(OPTION_PREFIX + "install", "install.sh")
+                        if kind == "git" else None),
+            "uninstall": (o.get(OPTION_PREFIX + "uninstall", "uninstall.sh")
+                          if kind == "git" else None),
             # Listed only where it's installed (or chosen), so it can be
             # turned off there; hidden everywhere else.
             "retired": flag(o, "retired"),
@@ -735,6 +760,11 @@ def is_installed(p, state):
         return True
     if p["name"] in state.get("failed", {}):
         return False
+    if p["kind"] == "web":
+        # keep_stock: the folder is there on every printer (Sovol's
+        # Mainsail), so only HydraKit's own install counts. Others: one
+        # installed by hand from the same project's release counts too.
+        return not p["keep_stock"] and same_release(p, p["abspath"])
     # Cloned by hand, before HydraKit.
     if not os.path.isdir(os.path.join(p["abspath"], ".git")):
         return False
@@ -933,13 +963,211 @@ def install_git_plugin(p):
     return run_plugin_script(p, "install")
 
 
+# ------------------------------------------------------------ web plugins
+# type: web: a GitHub release zip unpacked into a folder (Mainsail, Fluidd).
+# HydraKit makes the first install; Moonraker's update manager, which has
+# this type built in, installs the updates.
+
+def release_info(root):
+    try:
+        with open(os.path.join(root, "release_info.json")) as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def same_release(p, root):
+    """True if the folder holds a release of the plugin's project."""
+    info = release_info(root) or {}
+    found = "%s/%s" % (info.get("project_owner"), info.get("project_name"))
+    return found.lower() == p["github"].lower()
+
+
+def load_hook(p):
+    if not p.get("hook"):
+        return None
+    spec = importlib.util.spec_from_file_location(
+        "hydrakit_hook_" + p["hook"],
+        os.path.join(HOOKS_DIR, p["hook"] + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def call_hook(p, func):
+    """Runs the plugin's hook function, if it has one: what a plugin needs
+    outside its folder (Fluidd's nginx site). As root, like HydraKit."""
+    try:
+        module = load_hook(p)
+        if module is not None and hasattr(module, func):
+            getattr(module, func)(p, log)
+    except Exception as e:
+        log("  %s's %s hook failed: %s" % (p["title"], func, e))
+
+
+def find_release(p):
+    """(tag, download URL) of the newest release on the plugin's channel
+    that has its zip, or None."""
+    req = urllib.request.Request(
+        "https://api.github.com/repos/%s/releases?per_page=20" % p["github"],
+        headers={"Accept": "application/vnd.github+json",
+                 "User-Agent": "hydrakit"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        releases = json.loads(resp.read().decode())
+    for rel in releases:
+        if rel.get("draft") or (rel.get("prerelease")
+                                and p["channel"] == "stable"):
+            continue
+        for asset in rel.get("assets", []):
+            if asset.get("name") == p["asset"]:
+                return rel["tag_name"], asset["browser_download_url"]
+    return None
+
+
+def remove_item(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
+def copy_item(src, dst):
+    if os.path.isdir(src) and not os.path.islink(src):
+        shutil.copytree(src, dst, symlinks=True)
+    else:
+        shutil.copy2(src, dst, follow_symlinks=False)
+
+
+def give_tree_to_user(path):
+    if ROOT:
+        subprocess.call(["chown", "-R", "%d:%d" % (USER_PW.pw_uid,
+                                                   USER_PW.pw_gid), path])
+
+
+def extract_zip(zip_path, dest):
+    real_dest = os.path.realpath(dest)
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in zf.infolist():
+            target = os.path.realpath(os.path.join(dest, info.filename))
+            if target != real_dest and not target.startswith(
+                    real_dest + os.sep):
+                raise RuntimeError("unsafe path in the release: "
+                                   + info.filename)
+        zf.extractall(dest)
+
+
+def stock_keep(p):
+    return os.path.join(STOCK_KEEP, p["name"])
+
+
+def apply_release(p, zip_path):
+    """Puts a release zip in the plugin's folder. What was there before
+    goes to the stock keep (keep_stock, once) or is replaced."""
+    root = p["abspath"]
+    new = root + ".hydrakit-new"
+    remove_item(new)
+    os.makedirs(new)
+    try:
+        extract_zip(zip_path, new)
+        if not same_release(p, new):
+            raise RuntimeError("the download is not a %s release"
+                               % p["github"])
+        log("  unpacking %s %s" % (
+            p["title"], release_info(new).get("version", "?")))
+        for name in p["persistent_files"]:
+            src, dst = os.path.join(root, name), os.path.join(new, name)
+            if os.path.lexists(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                remove_item(dst)
+                copy_item(src, dst)
+        give_tree_to_user(new)
+    except Exception:
+        remove_item(new)
+        raise
+    if os.path.lexists(root):
+        keep = stock_keep(p)
+        if p["keep_stock"] and not os.path.lexists(keep):
+            make_dir(STOCK_KEEP)
+            shutil.move(root, keep)
+            log("  kept the %s that was there (%s) for when the plugin is "
+                "removed" % (os.path.basename(root),
+                             (release_info(keep) or {}).get("version", "?")))
+        else:
+            remove_item(root)
+    os.rename(new, root)
+
+
+def install_web_plugin(p):
+    root = p["abspath"]
+    if os.path.lexists(root):
+        ours = same_release(p, root)
+        if ours and (not p["keep_stock"] or os.path.lexists(stock_keep(p))):
+            # Installed by hand, or by HydraKit before its notes were lost.
+            log("  found %s %s in %s" % (
+                p["title"], release_info(root).get("version", "?"), root))
+            call_hook(p, "after_install")
+            return True
+        if not p["keep_stock"]:
+            log("  %s exists but is not %s; move it out of the way"
+                % (root, p["title"]))
+            return False
+    wait_clock()
+    try:
+        found = find_release(p)
+    except (OSError, ValueError) as e:
+        log("  could not read %s's releases: %s" % (p["github"], e))
+        return False
+    if found is None:
+        log("  %s has no %s release with %s" % (p["github"], p["channel"],
+                                                p["asset"]))
+        return False
+    tag, url = found
+    make_dir(STAGING)
+    zip_path = os.path.join(STAGING, p["name"] + ".zip")
+    log("  downloading %s %s" % (p["title"], tag))
+    try:
+        if not run_logged(["curl", "-fsSL", "--retry", "3", "-o", zip_path,
+                           url], cwd=STAGING, as_user=True):
+            log("  the download failed")
+            return False
+        apply_release(p, zip_path)
+    except (OSError, RuntimeError, zipfile.BadZipFile) as e:
+        log("  %s" % e)
+        return False
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(zip_path)
+    call_hook(p, "after_install")
+    return True
+
+
+def remove_web_plugin(p):
+    root, keep = p["abspath"], stock_keep(p)
+    remove_item(root + ".hydrakit-new")
+    if p["keep_stock"] and not os.path.lexists(keep):
+        # Without it the printer would be left with no web interface.
+        log("  the %s that was there before is not in %s; leaving the "
+            "current one in place" % (os.path.basename(root), STOCK_KEEP))
+        return True
+    call_hook(p, "before_remove")
+    remove_item(root)
+    if os.path.lexists(keep):
+        shutil.move(keep, root)
+        log("  put back the %s that was there before (%s)" % (
+            os.path.basename(root),
+            (release_info(root) or {}).get("version", "?")))
+    return True
+
+
 def install_plugin(p, state):
     log("Installing %s" % p["title"])
     # Marked as failed until it has finished: a run cut short (power) leaves
     # a clone that is_installed would take for a finished install.
     state.setdefault("failed", {})[p["name"]] = {"at": int(time.time())}
     save_state(state)
-    if not install_git_plugin(p):
+    if not (install_web_plugin(p) if p["kind"] == "web"
+            else install_git_plugin(p)):
         log("  %s was not installed; it will be tried again at the next "
             "run" % p["title"])
         return
@@ -951,7 +1179,9 @@ def install_plugin(p, state):
 
 def remove_plugin(p, state):
     log("Removing %s" % p["title"])
-    if os.path.isdir(p["abspath"]):
+    if p["kind"] == "web":
+        remove_web_plugin(p)
+    elif os.path.isdir(p["abspath"]):
         if not run_plugin_script(p, "uninstall"):
             log("  %s's uninstaller failed; leaving it in place" % p["title"])
             return
@@ -1021,8 +1251,8 @@ def write_update_entries(plugins, state, updates_off=(), safe=False):
         opts = dict(p["moonraker"])
         svcs = opts.get("managed_services", "")
         is_service = opts.get("is_system_service", "true").lower()
-        if p["name"] in svcs.split() or (
-                not svcs and is_service in ("true", "yes", "1")):
+        if p["kind"] == "git" and (p["name"] in svcs.split() or (
+                not svcs and is_service in ("true", "yes", "1"))):
             services.append(p["name"])
         blocks.append(render_section(p["name"], p["moonraker"]))
     if safe:
@@ -1232,6 +1462,11 @@ def sync_plugins(state, moonraker_restart):
             repair_file(path, ours, None)
     else:
         log("Plugins match %s" % os.path.basename(SELECTION))
+    # What a plugin needs outside its folder is checked at every run: a
+    # firmware update or Factory reset may have taken it.
+    for p in plugins:
+        if p["hook"] and is_installed(p, state):
+            call_hook(p, "at_run")
     if state.pop("reinstall", None):
         save_state(state)
 

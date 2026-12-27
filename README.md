@@ -32,6 +32,12 @@ Nothing is restarted while a print is running.
 | `DISABLE_PLUGIN NAME=...` | Removes it |
 | `UPDATE_ALL` | Installs every waiting plugin update |
 
+| Plugin | What it is |
+| --- | --- |
+| `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
+| `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
+| `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
+
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
 Mainsail's config files. Installs and removals wait for a running print to
 finish. `logs/hydrakit.log` says what was done.
@@ -108,3 +114,21 @@ hydrakit_uninstall: uninstall.sh
 
 An installer must be safe to run twice: HydraKit runs it again after a
 firmware update. It runs as the `sovol` user.
+
+A web interface is a `type: web` section instead: a GitHub release zip that
+HydraKit unpacks into `path`, and that Moonraker then keeps up to date.
+
+```
+[update_manager fluidd]
+type: web
+channel: stable
+repo: fluidd-core/fluidd
+path: ~/fluidd
+hydrakit_asset: fluidd.zip
+hydrakit_hook: fluidd
+hydrakit_title: Fluidd
+```
+
+`hydrakit_hook` names a file in `hooks/` for what the plugin needs outside
+its folder, such as Fluidd's nginx site. `hydrakit_keep_stock: yes` keeps
+what was in `path` before and puts it back when the plugin is removed.
