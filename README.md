@@ -47,6 +47,7 @@ Nothing is restarted while a print is running.
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-afc` | EXPERIMENTAL, never tested on a real printer: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
+| `hydrakit-webrtc` | EXPERIMENTAL, never tested on a real printer: the chamber camera as a WebRTC feed beside Sovol's own. The processor encodes it, away from Klipper's core and only while somebody watches |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
 Mainsail's config files. Installs and removals wait for a running print to
