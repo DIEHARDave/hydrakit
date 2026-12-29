@@ -46,10 +46,28 @@ Nothing is restarted while a print is running.
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-afc` | EXPERIMENTAL, never tested on a real printer: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
+| `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
 Mainsail's config files. Installs and removals wait for a running print to
 finish. `logs/hydrakit.log` says what was done.
+
+### HelixScreen
+
+HydraKit runs HelixScreen's own installer and, when you turn the plugin off,
+its uninstaller. Three things differ from the other plugins:
+
+- It is not in the update manager. Moonraker 0.9.3 would install the build
+  for another printer, so HelixScreen updates itself: Settings on its screen.
+- Turn it on and off with `PLUGINS` or the macros in Mainsail or Fluidd, not
+  from a screen.
+- Sovol's firmware updates are started from Sovol's screen. Turn HelixScreen
+  off first, update, then turn it on again.
+
+After an install, HydraKit turns the picture 90 degrees, because the M1D's
+panel is mounted on its side. Turning the plugin off starts Sovol's screen
+again. HelixScreen's settings stay in `printer_data/config/helixscreen`, and
+the few Debian packages its installer added stay installed.
 
 ## Klipper and Moonraker stay Sovol's
 
@@ -142,3 +160,9 @@ hydrakit_title: Fluidd
 `hydrakit_hook` names a file in `hooks/` for what the plugin needs outside
 its folder, such as Fluidd's nginx site. `hydrakit_keep_stock: yes` keeps
 what was in `path` before and puts it back when the plugin is removed.
+
+A program with an installer of its own in its GitHub releases has
+`hydrakit_installer: yes`, and `hydrakit_asset` names that script. HydraKit
+runs it with `--yes --version TAG`, and the copy in `path` with
+`--uninstall --yes`. It takes the highest version on the plugin's `channel`
+and none below `hydrakit_min_version`. Moonraker gets no update entry for it.

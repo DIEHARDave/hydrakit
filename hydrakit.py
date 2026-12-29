@@ -136,6 +136,8 @@ AFTER_UPDATE_DELAY = 120
 
 CLOCK_VALID_AFTER = 1790000000  # 2026-09-21; the M1D has no clock battery
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# A release tag: v1.2.3 or v1.2.3-beta.4.
+VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 OPTION_PREFIX = "hydrakit_"
 INCLUDE_LINE_RE = re.compile(r"^\[include\s+([^\]]+)\]\s*$")
@@ -692,6 +694,8 @@ def load_registry():
                     o.get("repo", "")))
                 or (hook and not (NAME_RE.match(hook) and os.path.isfile(
                     os.path.join(HOOKS_DIR, hook + ".py"))))
+                or (kind == "web" and flag(o, "keep_stock")
+                    and flag(o, "installer"))
                 or not path.startswith(HOME + "/")):
             log("Skipping an invalid entry in %s: [%s]"
                 % (os.path.basename(REGISTRY), section))
@@ -710,6 +714,10 @@ def load_registry():
             "persistent_files": o.get("persistent_files", "").split(),
             "hook": hook,
             "keep_stock": flag(o, "keep_stock"),
+            # web: "asset" is the release's own install script. It installs,
+            # updates and removes the program; Moonraker gets no entry.
+            "installer": kind == "web" and flag(o, "installer"),
+            "min_version": o.get(OPTION_PREFIX + "min_version", ""),
             "path": o["path"],
             "abspath": path,
             "branch": o.get("primary_branch", "master"),
@@ -918,8 +926,10 @@ def write_selection(plugins, choices, updates_off=()):
         "# Updates in Mainsail's update manager, for each installed plugin:",
         "# yes (listed) or no (left out). The PLUGINS macro sets these too.",
     ]
-    lines += ["%s: %s" % (p["name"], "no" if p["name"] in updates_off
-                          else "yes") for p in plugins]
+    # The component reads "updates itself" for its PLUGINS window.
+    lines += ["# %s: updates itself" % p["name"] if p["installer"]
+              else "%s: %s" % (p["name"], "no" if p["name"] in updates_off
+                               else "yes") for p in plugins]
     lines.append("")
     text = "\n".join(lines)
     write_if_changed(SELECTION, text)
@@ -1011,9 +1021,24 @@ def call_hook(p, func):
         log("  %s's %s hook failed: %s" % (p["title"], func, e))
 
 
+def version_key(tag):
+    """Sorts release tags by version (v1.2.0-beta.6 before v1.2.0), or None
+    if the tag isn't a version."""
+    m = VERSION_RE.match(tag or "")
+    if not m:
+        return None
+    pre = [(0, int(x), "") if x.isdigit() else (1, 0, x)
+           for x in (m.group(4) or "").split(".") if x]
+    return tuple(int(x) for x in m.groups()[:3]) + (not pre, pre)
+
+
 def find_release(p):
     """(tag, download URL) of the newest release on the plugin's channel
-    that has its zip, or None."""
+    that has its zip, or None. Installer plugins: the highest version, not
+    the last one published, since a fix for an older line may come out after
+    a pre-release of the next; and none below min_version."""
+    lowest = version_key(p["min_version"])
+    found = []
     req = urllib.request.Request(
         "https://api.github.com/repos/%s/releases?per_page=20" % p["github"],
         headers={"Accept": "application/vnd.github+json",
@@ -1025,9 +1050,15 @@ def find_release(p):
                                 and p["channel"] == "stable"):
             continue
         for asset in rel.get("assets", []):
-            if asset.get("name") == p["asset"]:
-                return rel["tag_name"], asset["browser_download_url"]
-    return None
+            if asset.get("name") != p["asset"]:
+                continue
+            release = rel["tag_name"], asset["browser_download_url"]
+            if not p["installer"]:
+                return release
+            key = version_key(rel["tag_name"])
+            if key and (lowest is None or key >= lowest):
+                found.append((key, release))
+    return max(found)[1] if found else None
 
 
 def remove_item(path):
@@ -1107,13 +1138,16 @@ def install_web_plugin(p):
     root = p["abspath"]
     if os.path.lexists(root):
         ours = same_release(p, root)
-        if ours and (not p["keep_stock"] or os.path.lexists(stock_keep(p))):
+        # An installer plugin gets here with its folder in place only after
+        # an install that failed part way: its installer runs again.
+        if ours and not p["installer"] and (
+                not p["keep_stock"] or os.path.lexists(stock_keep(p))):
             # Installed by hand, or by HydraKit before its notes were lost.
             log("  found %s %s in %s" % (
                 p["title"], release_info(root).get("version", "?"), root))
             call_hook(p, "after_install")
             return True
-        if not p["keep_stock"]:
+        if not p["keep_stock"] and not (ours and p["installer"]):
             log("  %s exists but is not %s; move it out of the way"
                 % (root, p["title"]))
             return False
@@ -1129,6 +1163,8 @@ def install_web_plugin(p):
         return False
     tag, url = found
     make_dir(STAGING)
+    if p["installer"]:
+        return run_release_installer(p, tag, url)
     zip_path = os.path.join(STAGING, p["name"] + ".zip")
     log("  downloading %s %s" % (p["title"], tag))
     try:
@@ -1147,7 +1183,59 @@ def install_web_plugin(p):
     return True
 
 
+def run_release_installer(p, tag, url):
+    """Runs the release's own install script for that version, as the
+    printer's user. It downloads the program and checks its signature."""
+    script = os.path.join(STAGING, p["name"] + "-install.sh")
+    log("  running %s %s's own installer" % (p["title"], tag))
+    try:
+        if not run_logged(["curl", "-fsSL", "--retry", "3", "-o", script,
+                           url], cwd=STAGING, as_user=True):
+            log("  the download failed")
+            return False
+        if not run_logged(["bash", script, "--yes", "--version", tag],
+                          cwd=STAGING, as_user=True):
+            log("  the installer failed; see above")
+            return False
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(script)
+    if not same_release(p, p["abspath"]):
+        log("  the installer finished, but %s is not there" % p["abspath"])
+        return False
+    call_hook(p, "after_install")
+    return True
+
+
+def run_release_uninstaller(p):
+    """The installed version's own script takes it out again. It can't run
+    from the folder it deletes."""
+    root = p["abspath"]
+    if not os.path.lexists(root):
+        return True
+    src = os.path.join(root, p["asset"])
+    if not same_release(p, root) or not os.path.isfile(src):
+        log("  %s has no %s to remove it with" % (root, p["asset"]))
+        return False
+    make_dir(STAGING)
+    script = os.path.join(STAGING, p["name"] + "-uninstall.sh")
+    shutil.copyfile(src, script)
+    give_to_user(script)
+    call_hook(p, "before_remove")
+    try:
+        ok = run_logged(["bash", script, "--uninstall", "--yes"],
+                        cwd=STAGING, as_user=True)
+    finally:
+        os.remove(script)
+    if not ok or os.path.lexists(root):
+        return False
+    call_hook(p, "after_remove")
+    return True
+
+
 def remove_web_plugin(p):
+    if p["installer"]:
+        return run_release_uninstaller(p)
     root, keep = p["abspath"], stock_keep(p)
     remove_item(root + ".hydrakit-new")
     if p["keep_stock"] and not os.path.lexists(keep):
@@ -1201,7 +1289,9 @@ def install_plugin(p, state):
 def remove_plugin(p, state):
     log("Removing %s" % p["title"])
     if p["kind"] == "web":
-        remove_web_plugin(p)
+        if not remove_web_plugin(p):
+            log("  %s was not removed; see above" % p["title"])
+            return
     elif os.path.isdir(p["abspath"]):
         if not run_plugin_script(p, "uninstall"):
             log("  %s's uninstaller failed; leaving it in place" % p["title"])
@@ -1258,7 +1348,9 @@ def write_update_entries(plugins, state, updates_off=(), safe=False):
     blocks, services = [], [SELF_NAME]
     own_changed = False
     for p in plugins:
-        if not is_installed(p, state):
+        # An installer plugin updates itself. Moonraker 0.9.3 would install
+        # the first file of its release, whichever printer that is for.
+        if p["installer"] or not is_installed(p, state):
             continue
         own = own_update_file(p["name"])
         if own:

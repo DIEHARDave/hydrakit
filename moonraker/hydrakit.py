@@ -57,6 +57,8 @@ SCREEN_PROTECTED = ("helixscreen",)
 # Listed, but the screen can't turn itself off.
 SCREEN_SELF = ("helix-plugin-manager",)
 CHOICE_RE = re.compile(r"^([A-Za-z0-9_-]+)\s*[:=]\s*(\S+)")
+# In [updates]: a plugin with its own installer isn't in the update manager.
+OWN_UPDATES_RE = re.compile(r"^#\s*([A-Za-z0-9_-]+): updates itself\s*$")
 ON_WORDS = ("yes", "true", "on", "1")
 
 # Sovol's own software: updated by Sovol's firmware updates only.
@@ -648,6 +650,7 @@ class HydraKit:
                 "enabled": row["on"],
                 "installed": installed.get(name, False),
                 "updates": row["updates"],
+                "own_updates": row["own_updates"],
             })
         return {"plugins": plugins, "ready": bool(rows)}
 
@@ -688,11 +691,15 @@ class HydraKit:
         lines = selection().read_text().splitlines() if selection().exists() else []
         rows: List[Dict[str, Any]] = []
         updates: Dict[str, bool] = {}
+        own_updates = set()
         section = ""
         for i, line in enumerate(lines):
             if line.startswith("["):
                 section = line.strip()
                 continue
+            own = OWN_UPDATES_RE.match(line)
+            if own and section == "[updates]":
+                own_updates.add(own.group(1).lower())
             m = CHOICE_RE.match(line)
             if not m:
                 continue
@@ -707,6 +714,8 @@ class HydraKit:
                 updates[name] = on
         for row in rows:
             row["updates"] = updates.get(row["name"], True)
+            # Not in the update manager: there is nothing to switch.
+            row["own_updates"] = row["name"] in own_updates
         return rows
 
     def _menu_show(self) -> None:
@@ -738,10 +747,11 @@ class HydraKit:
                 "prompt_button_group_start",
                 f"prompt_button {_pad_label(labels[name], target)}|"
                 f"_HYDRAKIT_MENU_TOGGLE NAME={name}|{color}",
-                f"prompt_button Update: {'On' if upd else 'Off'}|"
-                f"_HYDRAKIT_MENU_UPDATES NAME={name}|{ucolor}",
-                "prompt_button_group_end",
             ]
+            if not row["own_updates"]:
+                out.append(f"prompt_button Update: {'On' if upd else 'Off'}|"
+                           f"_HYDRAKIT_MENU_UPDATES NAME={name}|{ucolor}")
+            out.append("prompt_button_group_end")
         out += [
             "prompt_footer_button Save|_HYDRAKIT_MENU_SAVE|"
             + ("warning" if self._pending else "success"),
@@ -759,6 +769,9 @@ class HydraKit:
         row = next((r for r in self._menu_rows() if r["name"] == name), None)
         if row is None:
             self._respond(f"No plugin named '{name}'")
+            return
+        if kind == "updates" and row["own_updates"]:
+            self._respond(f"{name} updates itself, not in the update manager")
             return
         saved = row["on"] if kind == "plugin" else row["updates"]
         current = self._pending.get((kind, name), saved)
