@@ -38,7 +38,9 @@ hydrakit_includes.cfg] in printer.cfg and [include hydrakit.conf] in
 moonraker.conf. It remembers the other [include] lines that plugins or the
 owner added, and puts those back as well when Sovol's file returns.
 
-Sovol's Klipper and Moonraker are never changed: see moonraker/hydrakit.py.
+HydraKit never changes Sovol's Klipper and Moonraker: see
+moonraker/hydrakit.py. One plugin, sovol-m1d-heater-limits, patches two of
+Klipper's files, and only if they are exactly the ones it was made for.
 
 Standard library only (Python 3.9 on the M1D).
 """
@@ -1290,7 +1292,11 @@ def head_commit(p):
 def run_installer_again(p, state):
     commit = head_commit(p)
     if not run_plugin_script(p, "install"):
-        log("  it failed; see above")
+        log("  WARNING: it failed, so %s may not work; see above"
+            % p["title"])
+        # Tried again at the next run, for a plugin that asks for reruns.
+        if state["commits"].pop(p["name"], None):
+            save_state(state)
         return
     if p["rerun_install"] and commit:
         state["commits"][p["name"]] = commit
@@ -1601,7 +1607,8 @@ def sync_plugins(state, moonraker_restart):
                 "back)" % p["title"])
             run_installer_again(p, state)
         for p in updated:
-            log("Running %s's installer again (new version)" % p["title"])
+            log("Running %s's installer again (new version, or it "
+                "failed last time)" % p["title"])
             run_installer_again(p, state)
         for p in todo:
             if choices[p["name"]]:

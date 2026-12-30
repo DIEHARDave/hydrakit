@@ -17,7 +17,8 @@ with a macro, and Mainsail's update manager keeps HydraKit and the plugins up
 to date.
 
 HydraKit is not from Sovol. It leaves Sovol's Klipper, Moonraker and
-mainboard firmware as they are.
+mainboard firmware as they are. One plugin, the heater limits fix, changes
+two of Klipper's files, and only if you turn it on.
 
 ## Install
 
@@ -44,6 +45,7 @@ Nothing is restarted while a print is running.
 | --- | --- |
 | `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
+| `sovol-m1d-heater-limits` | [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles. Sovol's firmware 1.8.4 and 1.8.6 turn it off |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-afc` | EXPERIMENTAL, installed on one real M1D, not yet printed with: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
@@ -52,6 +54,17 @@ Nothing is restarted while a print is running.
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
 Mainsail's config files. Installs and removals wait for a running print to
 finish. `logs/hydrakit.log` says what was done.
+
+### Heater limits fix
+
+Off until you turn it on. Turn all heaters off first: the installer changes
+nothing while a heater is on, and restarts Klipper when it is done. If
+Klipper doesn't become ready, it puts Sovol's files back.
+
+After a firmware update from Sovol, HydraKit installs the fix again. If the
+new firmware has different files, the installer changes nothing and **the
+fix is off** until it has a version for them. `PLUGINS` still shows it as on
+then; `logs/hydrakit.log` has the warning.
 
 ### HelixScreen
 
