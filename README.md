@@ -8,7 +8,8 @@
 # HydraKit for the Sovol M1D
 
 > **EXPERIMENTAL.** Tested on an emulated M1D and against Sovol's V1.8.6
-> update package. Not yet run on a real printer.
+> update package. Installed on one real M1D so far (2026-12-29); a firmware
+> update and the recovery stick have not been tried on a real printer.
 
 HydraKit adds plugins with software updates to the Sovol M1D's own firmware.
 You install it once. After that you turn plugins on and off from Mainsail or
@@ -45,7 +46,7 @@ Nothing is restarted while a print is running.
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
-| `hydrakit-afc` | EXPERIMENTAL, never tested on a real printer: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
+| `hydrakit-afc` | EXPERIMENTAL, installed on one real M1D, not yet printed with: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
@@ -166,3 +167,7 @@ A program with an installer of its own in its GitHub releases has
 runs it with `--yes --version TAG`, and the copy in `path` with
 `--uninstall --yes`. It takes the highest version on the plugin's `channel`
 and none below `hydrakit_min_version`. Moonraker gets no update entry for it.
+
+## License
+
+GPL-3.0.
