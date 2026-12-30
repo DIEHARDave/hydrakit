@@ -352,6 +352,36 @@ def restart_service(name):
     systemctl("restart", name)
 
 
+def restart_moonraker(klipper_new):
+    """klipper_new: a plugin's installer has just restarted Klipper. What
+    plugins do right after Klipper's start may need Moonraker (AFC reads and
+    writes its lanes there), so Klipper waits until Moonraker is back."""
+    if not klipper_new:
+        restart_service("moonraker")
+        wait_moonraker(180)
+        return
+    wait_until_idle()
+    log("Restarting moonraker, with klipper stopped until it is back")
+    systemctl("stop", "klipper")
+    try:
+        systemctl("restart", "moonraker")
+        wait_moonraker(180)
+    finally:
+        systemctl("start", "klipper")
+
+
+def main_pid(name):
+    """The process of a running service, or None."""
+    try:
+        res = subprocess.run(
+            ["systemctl", "show", "-p", "MainPID", "--value", name],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            universal_newlines=True)
+        return int(res.stdout.strip() or 0) or None
+    except (OSError, ValueError):
+        return None
+
+
 def wait_clock(limit=180):
     """The M1D has no clock battery: git's https needs the date that
     Sovol's time service sets once the network is up."""
@@ -1416,14 +1446,10 @@ def update_manager_running():
 
 def moonraker_started():
     """When the running Moonraker started (time.time() scale), or None."""
+    pid = main_pid("moonraker")
+    if pid is None:
+        return None
     try:
-        res = subprocess.run(
-            ["systemctl", "show", "-p", "MainPID", "--value", "moonraker"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            universal_newlines=True)
-        pid = int(res.stdout.strip() or 0)
-        if pid <= 0:
-            return None
         with open("/proc/%d/stat" % pid) as f:
             # The fields after the command name: starttime is field 22.
             start_ticks = int(f.read().rsplit(")", 1)[1].split()[19])
@@ -1461,7 +1487,7 @@ def protection_id():
     return digest.hexdigest()[:16]
 
 
-def apply_moonraker(plugins, state, updates_off, restart):
+def apply_moonraker(plugins, state, updates_off, restart, klipper_new=False):
     """Writes hydrakit.conf and restarts Moonraker if it has to, then makes
     sure the update manager never runs without the component that keeps
     Sovol's Klipper and Moonraker read-only: if the component isn't loaded,
@@ -1470,7 +1496,7 @@ def apply_moonraker(plugins, state, updates_off, restart):
     safe = state.get("safe_mode") == protection_id()
     restart = write_update_entries(plugins, state, updates_off, safe) or restart
     if restart:
-        restart_service("moonraker")
+        restart_moonraker(klipper_new)
     if not wait_moonraker(180):
         log("WARNING: Moonraker doesn't answer; see logs/moonraker.log")
         return
@@ -1490,8 +1516,7 @@ def apply_moonraker(plugins, state, updates_off, restart):
         return
     if status is None and not restart and not update_manager_running():
         # hydrakit.conf was already right, but Moonraker never loaded it.
-        restart_service("moonraker")
-        wait_moonraker(180)
+        restart_moonraker(klipper_new)
         status = component_status()
         if status and status.get("protected"):
             return
@@ -1501,8 +1526,7 @@ def apply_moonraker(plugins, state, updates_off, restart):
     state["safe_mode"] = protection_id()
     save_state(state)
     if write_update_entries(plugins, state, updates_off, True):
-        restart_service("moonraker")
-        wait_moonraker(180)
+        restart_moonraker(klipper_new)
 
 
 def macros_missing():
@@ -1567,9 +1591,11 @@ def sync_plugins(state, moonraker_restart):
     updated = [p for p in plugins if p["rerun_install"] and p not in again
                and installed[p["name"]] and choices[p["name"]]
                and head_commit(p) != state["commits"].get(p["name"])]
+    klipper_new = False
     if todo or again or updated:
         wait_moonraker(300)
         wait_until_idle()
+        klipper_before = main_pid("klipper")
         for p in again:
             log("Running %s's installer again (Sovol's config files came "
                 "back)" % p["title"])
@@ -1585,6 +1611,7 @@ def sync_plugins(state, moonraker_restart):
         # An installer may have appended below the saved calibration.
         for path, ours in SOVOL_FILES:
             repair_file(path, ours, None)
+        klipper_new = main_pid("klipper") != klipper_before
     else:
         log("Plugins match %s" % os.path.basename(SELECTION))
     # What a plugin needs outside its folder is checked at every run: a
@@ -1598,7 +1625,8 @@ def sync_plugins(state, moonraker_restart):
     if not moonraker_restart and component_outdated():
         log("Moonraker runs the previous HydraKit component")
         moonraker_restart = True
-    apply_moonraker(plugins, state, updates_off, moonraker_restart)
+    apply_moonraker(plugins, state, updates_off, moonraker_restart,
+                    klipper_new)
 
 
 # ----------------------------------------------------------------- commands
