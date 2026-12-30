@@ -45,7 +45,7 @@ Nothing is restarted while a print is running.
 | --- | --- |
 | `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
-| `sovol-m1d-heater-limits` | [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles. Sovol's firmware 1.8.4 and 1.8.6 turn it off |
+| `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
@@ -56,7 +56,10 @@ finish. `logs/hydrakit.log` says what was done.
 
 ### Heater limits fix
 
-Off until you turn it on. Turn all heaters off first: the installer changes
+**We recommend installing this one.** Without it, a failed temperature sensor
+or a heater over its maximum temperature may not stop the printer.
+
+It is off until you turn it on. Turn all heaters off first: the installer changes
 nothing while a heater is on, and restarts Klipper when it is done. If
 Klipper doesn't become ready, it puts Sovol's files back.
 
