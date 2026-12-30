@@ -1593,7 +1593,7 @@ def sync_plugins(state, moonraker_restart):
     again = [p for p in plugins if state.get("reinstall")
              and installed[p["name"]] and choices[p["name"]]]
     # Moonraker only pulls a plugin's new version. Some need their installer
-    # after that (hydrakit-afc: the AFC commit it was tested with).
+    # after that (sovol-m1d-heater-limits: a new version of its patch).
     updated = [p for p in plugins if p["rerun_install"] and p not in again
                and installed[p["name"]] and choices[p["name"]]
                and head_commit(p) != state["commits"].get(p["name"])]

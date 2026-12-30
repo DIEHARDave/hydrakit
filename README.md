@@ -48,7 +48,6 @@ Nothing is restarted while a print is running.
 | `sovol-m1d-heater-limits` | [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles. Sovol's firmware 1.8.4 and 1.8.6 turn it off |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
-| `hydrakit-afc` | EXPERIMENTAL, installed on one real M1D, not yet printed with: AFC-Klipper-Add-On with the seven heads as lanes. Its panel needs the current Mainsail or Fluidd |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
