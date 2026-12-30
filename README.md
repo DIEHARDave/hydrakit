@@ -66,6 +66,8 @@ All of them are off until you turn them on with `PLUGINS`.
 | `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
+| `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
+| `hydrakit-headheights` | **Experimental.** Evens out the first layer of the seven heads by measuring the heads a print uses at its start. It does nothing until you do its [calibration steps](https://github.com/DIEHARDave/hydrakit-headheights#calibrate-your-printer): one test print and one change in your slicer |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
 The choices are kept in `hydrakit_plugins.cfg`, which you can also edit in
@@ -97,6 +99,11 @@ its uninstaller. Three things differ from the other plugins:
   from a screen.
 - Sovol's firmware updates are started from Sovol's screen. Turn HelixScreen
   off first, update, then turn it on again.
+
+With Remote Screen installed as well, HydraKit turns on HelixScreen's own
+screen sharing, with remote control, and Remote Screen turns itself off. It
+comes back when you turn HelixScreen off. If you turn the sharing off on
+HelixScreen's screen, it stays off.
 
 After an install, HydraKit turns the picture 90 degrees, because the M1D's
 panel is mounted on its side. Turning the plugin off starts Sovol's screen
