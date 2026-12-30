@@ -937,7 +937,11 @@ def read_updates_off():
 def write_selection(plugins, choices, updates_off=()):
     lines = [
         "# HydraKit: choose which plugins are installed on this printer.",
-        "# Set a plugin to yes to install it or no to remove it, then save.",
+        "#",
+        "# The easy way: run PLUGINS in Mainsail's console. It opens a window",
+        "# to turn each plugin on or off.",
+        "#",
+        "# Or edit this file. Set a plugin to yes to install it or no to remove it, then save.",
         "# The printer makes the change right away, or after the current print",
         "# finishes. Progress is logged in logs/hydrakit.log.",
         "#",

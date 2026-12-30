@@ -35,7 +35,8 @@ chmod 755 "${REPO_DIR}/hydrakit.py" "${REPO_DIR}/system/hydrakit-dpkg-hook" \
 msg "Running HydraKit (restarts Moonraker and Klipper)"
 sudo /usr/bin/python3 "${REPO_DIR}/hydrakit.py" run
 
-msg "Done. Turn plugins on and off with the PLUGINS macro, with"
-msg "ENABLE_PLUGIN NAME=<plugin> and DISABLE_PLUGIN NAME=<plugin>"
-msg "(LIST_PLUGINS shows them), or by editing hydrakit_plugins.cfg in"
-msg "Mainsail's config files."
+msg "HydraKit is installed."
+msg ""
+msg "NEXT: run PLUGINS in Mainsail's console to turn plugins on and off."
+msg "Plugins are off until you turn them on there. We recommend the"
+msg "heater limits fix for every M1D on firmware 1.8.4 or 1.8.6."

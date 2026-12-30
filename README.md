@@ -31,15 +31,33 @@ git clone https://github.com/DIEHARDave/hydrakit ~/hydrakit
 
 Nothing is restarted while a print is running.
 
-## Plugins
+**HydraKit installs no plugins by itself. Next, run `PLUGINS` to choose
+them.**
+
+## Turn plugins on and off: run `PLUGINS`
+
+1. Open Mainsail and type `PLUGINS` in the console, or click the `PLUGINS`
+   macro.
+2. In the window that opens, click a plugin to turn it on or off.
+3. Click **Save**. HydraKit then installs or removes the plugins, after any
+   running print.
+
+Run `PLUGINS` again whenever you want to change something. Start with the
+[heater limits fix](#heater-limits-fix): we recommend it for every M1D on
+firmware 1.8.4 or 1.8.6.
+
+These macros work without the window:
 
 | Macro | What it does |
 | --- | --- |
-| `PLUGINS` | A window with every plugin: turn it on or off, and its updates |
-| `LIST_PLUGINS` | The same list in the console |
+| `LIST_PLUGINS` | Lists the plugins in the console |
 | `ENABLE_PLUGIN NAME=...` | Installs a plugin |
 | `DISABLE_PLUGIN NAME=...` | Removes it |
 | `UPDATE_ALL` | Installs every waiting plugin update |
+
+## The plugins
+
+All of them are off until you turn them on with `PLUGINS`.
 
 | Plugin | What it is |
 | --- | --- |
