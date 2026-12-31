@@ -255,6 +255,7 @@ class HydraKit:
                 ("plugin_menu_updates", self._remote_menu_updates),
                 ("plugin_menu_save", self._remote_menu_save),
                 ("plugin_menu_close", self._remote_menu_close),
+                ("web", self._remote_web),
                 ("update_all", self._remote_update_all)):
             self.server.register_remote_method("hydrakit_" + method, func)
         self._register_endpoint("/server/hydrakit/list", "GET", self._ep_list)
@@ -839,6 +840,78 @@ class HydraKit:
                       "any running print; progress is in "
                       f"{LOG}, and Moonraker restarts if "
                       "the update manager changes.")
+
+    def _remote_web(self, default: str = "", confirm: int = 0) -> None:
+        """WEB: swaps Mainsail and Fluidd between ports 80 and 81, or puts
+        the one named on port 80. A window says what happens and how to
+        reload the page; its OK (confirm=1) saves [web] port_80 in
+        hydrakit_plugins.cfg, and HydraKit's run moves the nginx sites."""
+        uis = ("mainsail", "fluidd")
+        wanted = str(default).strip().lower()
+        if wanted and wanted not in uis:
+            self._respond("Usage: WEB swaps Mainsail and Fluidd; "
+                          "WEB DEFAULT=mainsail or WEB DEFAULT=fluidd puts "
+                          "that one on port 80")
+            return
+        if not self._installed().get("fluidd"):
+            self._respond("WEB needs the Fluidd plugin. Turn it on with "
+                          "PLUGINS; Fluidd is then on port 81")
+            return
+        lines = selection().read_text().splitlines() if selection().exists() else []
+        if not lines:
+            self._respond("HydraKit is still setting up; try again "
+                          "in a minute")
+            return
+        section, header, at = "", None, None
+        for i, line in enumerate(lines):
+            if line.startswith("["):
+                section = line.strip()
+                if section == "[web]":
+                    header = i
+                continue
+            m = CHOICE_RE.match(line)
+            if section == "[web]" and m and m.group(1).lower() == "port_80":
+                at = i
+        current = uis[0]
+        if at is not None:
+            value = CHOICE_RE.match(lines[at]).group(2).lower()
+            current = value if value in uis else uis[0]
+        if not wanted:
+            wanted = uis[1] if current == uis[0] else uis[0]
+        other = uis[1] if wanted == uis[0] else uis[0]
+        new, old = wanted.capitalize(), other.capitalize()
+        if wanted == current:
+            if confirm:
+                self._prompt("prompt_end")
+            self._respond(f"{new} is already on port 80, {old} on port 81")
+            return
+        if not confirm:
+            self._prompt(
+                "prompt_begin Swap web interfaces",
+                f"prompt_text {new} moves to port 80 (http://<printer-ip>) "
+                f"and {old} to port 81 (http://<printer-ip>:81).",
+                "prompt_text After you press OK, wait a few seconds, then "
+                "reload the page with a hard refresh: Ctrl+F5 on Windows "
+                "and Linux, Cmd+Shift+R on a Mac. A normal refresh may "
+                "still show the old interface from the browser's cache.",
+                f"prompt_footer_button OK|_HYDRAKIT_WEB_APPLY DEFAULT={wanted}"
+                "|primary",
+                "prompt_footer_button Cancel|_HYDRAKIT_MENU_CLOSE|secondary",
+                "prompt_show")
+            return
+        self._prompt("prompt_end")
+        entry = f"port_80: {wanted}"
+        if at is not None:
+            lines[at] = entry
+        elif header is not None:
+            lines.insert(header + 1, entry)
+        else:
+            lines += ["", "[web]", entry]
+        # Saving the file starts hydrakit.service (hydrakit.path).
+        selection().write_text("\n".join(lines) + "\n")
+        self._respond(f"{new} moves to port 80 (http://<printer-ip>), "
+                      f"{old} to port 81, in a few seconds. Then reload "
+                      "with Ctrl+F5 (Mac: Cmd+Shift+R).")
 
     def _remote_list(self) -> None:
         lines, found = self._read_choices()

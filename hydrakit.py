@@ -137,6 +137,8 @@ PATH_UNITS = tuple(u for u in UNITS_ENABLED if u.endswith(".path"))
 # After a firmware update: a full run once Sovol's updater has finished.
 AFTER_UPDATE_DELAY = 120
 
+# The web interfaces that share ports 80 and 81; the first is the default.
+WEB_UIS = ("mainsail", "fluidd")
 CLOCK_VALID_AFTER = 1790000000  # 2026-09-21; the M1D has no clock battery
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 # A release tag: v1.2.3 or v1.2.3-beta.4.
@@ -935,7 +937,22 @@ def read_updates_off():
     return off
 
 
-def write_selection(plugins, choices, updates_off=()):
+def read_web_port80():
+    """The web interface the choices file's [web] section puts on port 80;
+    the other one is on port 81 while the Fluidd plugin is installed."""
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(SELECTION)
+    except configparser.Error:
+        return WEB_UIS[0]
+    value = parser.get("web", "port_80", fallback="").strip().lower()
+    if value and value not in WEB_UIS:
+        log("%s: [web] port_80 must be mainsail or fluidd; using mainsail"
+            % os.path.basename(SELECTION))
+    return value if value in WEB_UIS else WEB_UIS[0]
+
+
+def write_selection(plugins, choices, updates_off=(), web_port80=WEB_UIS[0]):
     lines = [
         "# HydraKit: choose which plugins are installed on this printer.",
         "#",
@@ -967,7 +984,15 @@ def write_selection(plugins, choices, updates_off=()):
     lines += ["# %s: updates itself" % p["name"] if p["installer"]
               else "%s: %s" % (p["name"], "no" if p["name"] in updates_off
                                else "yes") for p in plugins]
-    lines.append("")
+    lines += [
+        "",
+        "[web]",
+        "# The web interface at http://<printer-ip> (port 80): mainsail or",
+        "# fluidd. The other one is at http://<printer-ip>:81 while the Fluidd",
+        "# plugin is installed. The WEB macro swaps them.",
+        "port_80: %s" % web_port80,
+        "",
+    ]
     text = "\n".join(lines)
     write_if_changed(SELECTION, text)
     # Factory reset may take the file: ensure_own_files puts this one back.
@@ -1053,7 +1078,7 @@ def call_hook(p, func):
     try:
         module = load_hook(p)
         if module is not None and hasattr(module, func):
-            getattr(module, func)(p, log)
+            getattr(module, func)(dict(p, web_port80=read_web_port80()), log)
     except Exception as e:
         log("  %s's %s hook failed: %s" % (p["title"], func, e))
 
@@ -1574,7 +1599,7 @@ def choices_changed(applied):
     start the service for a save that comes while it is running."""
     if applied is None:
         return False
-    choices, updates_off = applied
+    choices, updates_off, web_port80 = applied
     try:
         now = read_selection()
     except configparser.Error:
@@ -1582,7 +1607,8 @@ def choices_changed(applied):
     return now is not None and (
         any(now.get(name, wanted) != wanted
             for name, wanted in choices.items())
-        or read_updates_off() != updates_off)
+        or read_updates_off() != updates_off
+        or read_web_port80() != web_port80)
 
 
 def sync_plugins(state, moonraker_restart):
@@ -1608,8 +1634,9 @@ def sync_plugins(state, moonraker_restart):
         log("%s: '%s' is not in the plugin list; ignored"
             % (os.path.basename(SELECTION), name))
     updates_off = read_updates_off()
-    write_selection(plugins, choices, updates_off)
-    applied = (choices, read_updates_off())
+    web_port80 = read_web_port80()
+    write_selection(plugins, choices, updates_off, web_port80)
+    applied = (choices, read_updates_off(), web_port80)
 
     todo = [p for p in plugins if choices[p["name"]] != installed[p["name"]]]
     # Sovol's config came back (a firmware update, Factory reset): the
@@ -1819,6 +1846,9 @@ def cmd_uninstall(args):
             for p in load_registry():
                 if is_installed(p, state):
                     remove_plugin(p, state)
+        for p in load_registry():
+            if p["hook"] and is_installed(p, state):
+                call_hook(p, "at_uninstall")
         # The services first: the path units would put our lines back.
         remove_system()
         for path, ours in SOVOL_FILES:

@@ -56,6 +56,7 @@ These macros work without the window:
 | `ENABLE_PLUGIN NAME=...` | Installs a plugin |
 | `DISABLE_PLUGIN NAME=...` | Removes it |
 | `UPDATE_ALL` | Installs every waiting plugin update |
+| `WEB` | Swaps Mainsail and Fluidd between port 80 and port 81 (needs the Fluidd plugin) |
 
 ## The plugins
 
@@ -67,8 +68,8 @@ All of them are off until you turn them on with `PLUGINS`.
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
 | `sovol-m1d-skip-object` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Skip object fix](https://github.com/DIEHARDave/sovol-m1d-skip-object): **Exclude object** skips one object and the print carries on. Without it, skipping an object stops Klipper and ends the whole print. Passed a two-object print test on an emulated M1D with Sovol's Klipper, and is installed on a real one |
-| `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
-| `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
+| `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back. With Fluidd on, [`WEB`](#mainsail-or-fluidd-on-port-80) swaps the two |
+| `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail. [`WEB`](#mainsail-or-fluidd-on-port-80) swaps the two |
 | `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
 | `hydrakit-headheights` | **Experimental.** Evens out the first layer of the seven heads by measuring the heads a print uses at its start. It does nothing until you do its [calibration steps](https://github.com/DIEHARDave/hydrakit-headheights#calibrate-your-printer): one test print and one change in your slicer |
 | `hydrakit-toolspeed` | **Experimental.** [Faster tool changes](https://github.com/DIEHARDave/hydrakit-toolspeed): shortens waits in Sovol's macros. Heads are cleaned after 60 instead of 30 unused minutes, T1-T6 unload faster, and picking up a head takes up to 0.75 s less. Passed its tests on an emulated M1D with Sovol's Klipper |
@@ -95,6 +96,19 @@ then; `logs/hydrakit.log` has the warning.
 
 The skip object fix works the same way: heaters off first, Sovol's file back if
 Klipper doesn't become ready, and installed again after a firmware update.
+
+### Mainsail or Fluidd on port 80
+
+With the `fluidd` plugin on, Mainsail is at `http://<printer-ip>` and Fluidd at
+`http://<printer-ip>:81`. Run `WEB` to swap them, or `WEB DEFAULT=fluidd` or
+`WEB DEFAULT=mainsail` to pick the one without a port number. Click **OK** in
+the window, wait a few seconds and reload the page with Ctrl+F5 (Mac:
+Cmd+Shift+R).
+
+The choice is `port_80` in `hydrakit_plugins.cfg`. For the swap, HydraKit
+changes the port in Sovol's nginx file for Mainsail, and nothing else in it.
+Turning the `fluidd` plugin off or removing HydraKit puts Mainsail back on
+port 80.
 
 ### HelixScreen
 
