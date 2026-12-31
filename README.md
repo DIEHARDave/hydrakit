@@ -70,6 +70,7 @@ All of them are off until you turn them on with `PLUGINS`.
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
 | `hydrakit-headheights` | **Experimental.** Evens out the first layer of the seven heads by measuring the heads a print uses at its start. It does nothing until you do its [calibration steps](https://github.com/DIEHARDave/hydrakit-headheights#calibrate-your-printer): one test print and one change in your slicer |
+| `hydrakit-toolspeed` | **Experimental.** [Faster tool changes](https://github.com/DIEHARDave/hydrakit-toolspeed): shortens waits in Sovol's macros. Heads are cleaned after 60 instead of 30 unused minutes, T1-T6 unload faster, and picking up a head takes up to 0.75 s less. Tested on an emulated M1D only |
 | `hydrakit-usbnic` | **Experimental.** Lets the printer use a [USB network adapter](https://github.com/DIEHARDave/hydrakit-usbnic) beside Wi-Fi, also the RTL8153B ones that Sovol's kernel doesn't know |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
