@@ -7,9 +7,10 @@
 
 # HydraKit for the Sovol M1D
 
-> **EXPERIMENTAL.** Tested on an emulated M1D and against Sovol's V1.8.6
-> update package. Installed on one real M1D so far (2026-12-29); a firmware
-> update and the recovery stick have not been tried on a real printer.
+> **EXPERIMENTAL.** HydraKit runs on a real M1D: installing it, adding plugins
+> and updating it all worked there. It is also tested on an emulated M1D with
+> Sovol's own firmware. A Sovol firmware update passed on the emulated one, but
+> has not been tried on a real printer.
 
 HydraKit adds plugins with software updates to the Sovol M1D's own firmware.
 You install it once. After that you turn plugins on and off from Mainsail or
@@ -65,12 +66,12 @@ All of them are off until you turn them on with `PLUGINS`.
 | `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
-| `sovol-m1d-skip-object` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Skip object fix](https://github.com/DIEHARDave/sovol-m1d-skip-object): **Exclude object** skips one object and the print carries on. Without it, skipping an object stops Klipper and ends the whole print. Tested on an emulated M1D only |
+| `sovol-m1d-skip-object` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Skip object fix](https://github.com/DIEHARDave/sovol-m1d-skip-object): **Exclude object** skips one object and the print carries on. Without it, skipping an object stops Klipper and ends the whole print. Passed a two-object print test on an emulated M1D with Sovol's Klipper, and is installed on a real one |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
 | `hydrakit-headheights` | **Experimental.** Evens out the first layer of the seven heads by measuring the heads a print uses at its start. It does nothing until you do its [calibration steps](https://github.com/DIEHARDave/hydrakit-headheights#calibrate-your-printer): one test print and one change in your slicer |
-| `hydrakit-toolspeed` | **Experimental.** [Faster tool changes](https://github.com/DIEHARDave/hydrakit-toolspeed): shortens waits in Sovol's macros. Heads are cleaned after 60 instead of 30 unused minutes, T1-T6 unload faster, and picking up a head takes up to 0.75 s less. Tested on an emulated M1D only |
+| `hydrakit-toolspeed` | **Experimental.** [Faster tool changes](https://github.com/DIEHARDave/hydrakit-toolspeed): shortens waits in Sovol's macros. Heads are cleaned after 60 instead of 30 unused minutes, T1-T6 unload faster, and picking up a head takes up to 0.75 s less. Passed its tests on an emulated M1D with Sovol's Klipper |
 | `hydrakit-usbnic` | **Experimental.** Lets the printer use a [USB network adapter](https://github.com/DIEHARDave/hydrakit-usbnic) beside Wi-Fi, also the RTL8153B ones that Sovol's kernel doesn't know |
 | `helixscreen` | BETA: HelixScreen on the touchscreen in place of Sovol's screen (1.2.0-beta.6 or newer, pre-releases too). Turning it off puts Sovol's back |
 
@@ -160,6 +161,9 @@ Do this once, while HydraKit is installed. Later, put the stick in the
 printer and wait a minute: HydraKit installs itself from the stick and then
 installs your plugins again. Without a stick, run the two install commands
 above.
+
+The recovery stick passed on the emulated M1D, and a stick started the same
+way has worked on a real one.
 
 ## Uninstall
 
