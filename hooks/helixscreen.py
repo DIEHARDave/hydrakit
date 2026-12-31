@@ -25,6 +25,9 @@ SETTINGS = "printer_data/config/helixscreen/settings.json"
 REMOTE_SCREEN = "hydrakit-remotescreen"
 # Sharing is turned on once: a later "off" chosen on the screen stays.
 SHARE_MARKER = "printer_data/hydrakit/helixscreen-sharing"
+# HelixScreen's installer puts the shared screen behind Mainsail's web server
+# and writes the path here. Without the file it is on a port of its own.
+SHARE_ROUTE = "helixscreen/config/.remote_screen_route"
 
 
 def _set_rotation(path):
@@ -93,6 +96,17 @@ def _mark_shared(spec):
                 "this file to have it turned on again.\n")
 
 
+def _share_address(spec):
+    try:
+        with open(os.path.join(_home(spec), SHARE_ROUTE)) as f:
+            route = f.read().strip()
+    except OSError:
+        route = ""
+    if route.startswith("/"):
+        return "http://<printer-ip>" + route
+    return "http://<printer-ip>:7130/"
+
+
 def _share_screen(spec, log):
     """Call with HelixScreen stopped: it writes the file too."""
     settings = _share_wanted(spec)
@@ -101,7 +115,7 @@ def _share_screen(spec, log):
     _save(os.path.join(_home(spec), SETTINGS), settings)
     _mark_shared(spec)
     log("  HelixScreen's screen sharing turned on, with remote control: "
-        "http://<printer-ip>:7130/")
+        + _share_address(spec))
 
 
 def _tell_remote_screen(spec):

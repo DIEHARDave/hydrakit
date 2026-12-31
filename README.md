@@ -101,7 +101,8 @@ its uninstaller. Three things differ from the other plugins:
   off first, update, then turn it on again.
 
 With Remote Screen installed as well, HydraKit turns on HelixScreen's own
-screen sharing, with remote control, and Remote Screen turns itself off. It
+screen sharing, with remote control, at
+`http://<printer-ip>/helixscreen/screen/`, and Remote Screen turns itself off. It
 comes back when you turn HelixScreen off. If you turn the sharing off on
 HelixScreen's screen, it stays off.
 
