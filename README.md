@@ -17,8 +17,9 @@ with a macro, and Mainsail's update manager keeps HydraKit and the plugins up
 to date.
 
 HydraKit is not from Sovol. It leaves Sovol's Klipper, Moonraker and
-mainboard firmware as they are. One plugin, the heater limits fix, changes
-two of Klipper's files, and only if you turn it on.
+mainboard firmware as they are. Two plugins change Klipper files, and only if
+you turn them on: the heater limits fix (two files) and the skip object fix
+(one file).
 
 ## Install
 
@@ -64,6 +65,7 @@ All of them are off until you turn them on with `PLUGINS`.
 | `lanetag-klipper` | LaneTag for Klipper: NFC/RFID filament tags |
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
+| `sovol-m1d-skip-object` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Skip object fix](https://github.com/DIEHARDave/sovol-m1d-skip-object): **Exclude object** skips one object and the print carries on. Without it, skipping an object stops Klipper and ends the whole print. Tested on an emulated M1D only |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail |
 | `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
@@ -87,6 +89,9 @@ After a firmware update from Sovol, HydraKit installs the fix again. If the
 new firmware has different files, the installer changes nothing and **the
 fix is off** until it has a version for them. `PLUGINS` still shows it as on
 then; `logs/hydrakit.log` has the warning.
+
+The skip object fix works the same way: heaters off first, Sovol's file back if
+Klipper doesn't become ready, and installed again after a firmware update.
 
 ### HelixScreen
 
