@@ -1569,14 +1569,33 @@ def macros_missing():
     return bool(missing)
 
 
+def choices_changed(applied):
+    """Were the choices saved again since a run read them? systemd doesn't
+    start the service for a save that comes while it is running."""
+    if applied is None:
+        return False
+    choices, updates_off = applied
+    try:
+        now = read_selection()
+    except configparser.Error:
+        return False
+    return now is not None and (
+        any(now.get(name, wanted) != wanted
+            for name, wanted in choices.items())
+        or read_updates_off() != updates_off)
+
+
 def sync_plugins(state, moonraker_restart):
+    """Installs and removes plugins as chosen. Returns the choices it went
+    by (None: they can't be read), and False if it stopped before changing
+    anything because newer ones came in."""
     plugins = load_registry()
     try:
         selection = read_selection()
     except configparser.Error as e:
         log("Can't read %s, so no plugins were changed: %s"
             % (os.path.basename(SELECTION), e))
-        return
+        return None, True
     installed = {p["name"]: is_installed(p, state) for p in plugins}
     plugins = [p for p in plugins
                if not p["retired"] or installed[p["name"]]
@@ -1590,6 +1609,7 @@ def sync_plugins(state, moonraker_restart):
             % (os.path.basename(SELECTION), name))
     updates_off = read_updates_off()
     write_selection(plugins, choices, updates_off)
+    applied = (choices, read_updates_off())
 
     todo = [p for p in plugins if choices[p["name"]] != installed[p["name"]]]
     # Sovol's config came back (a firmware update, Factory reset): the
@@ -1606,6 +1626,9 @@ def sync_plugins(state, moonraker_restart):
     if todo or again or updated:
         wait_moonraker(300)
         wait_until_idle()
+        # That may have been a whole print
+        if choices_changed(applied):
+            return applied, False
         klipper_before = main_pid("klipper")
         for p in again:
             log("Running %s's installer again (Sovol's config files came "
@@ -1639,6 +1662,7 @@ def sync_plugins(state, moonraker_restart):
         moonraker_restart = True
     apply_moonraker(plugins, state, updates_off, moonraker_restart,
                     klipper_new)
+    return applied, True
 
 
 # ----------------------------------------------------------------- commands
@@ -1673,17 +1697,28 @@ def cmd_run(_args):
             save_state(state)
         except Exception:
             log("repair failed:\n%s" % traceback.format_exc())
-        try:
-            sync_plugins(state, moon)
-        except Exception:
-            log("sync_plugins failed:\n%s" % traceback.format_exc())
-        try:
-            if klipper or macros_missing():
-                restart_service("klipper")
-            remember_includes(state)
-            save_state(state)
-        except Exception:
-            log("finishing failed:\n%s" % traceback.format_exc())
+        # Again while the choices change under it; the limit only keeps a
+        # mistake from restarting Moonraker forever.
+        for _ in range(20):
+            applied, done = None, True
+            try:
+                applied, done = sync_plugins(state, moon)
+            except Exception:
+                log("sync_plugins failed:\n%s" % traceback.format_exc())
+            if done:
+                moon = False
+                try:
+                    if klipper or macros_missing():
+                        restart_service("klipper")
+                    klipper = False
+                    remember_includes(state)
+                    save_state(state)
+                except Exception:
+                    log("finishing failed:\n%s" % traceback.format_exc())
+            if not choices_changed(applied):
+                break
+            log("%s was saved during this run; applying the new choices"
+                % os.path.basename(SELECTION))
         log("HydraKit run finished")
 
 
