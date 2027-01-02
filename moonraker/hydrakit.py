@@ -64,6 +64,10 @@ ON_WORDS = ("yes", "true", "on", "1")
 # Sovol's own software: updated by Sovol's firmware updates only.
 SOVOL_APPS = ("klipper", "moonraker")
 SOVOL_NOTE = "Part of Sovol's firmware: updated by Sovol's firmware updates"
+# Written by the sovol-m1d-moonraker plugin while mainline Moonraker is in.
+MAINLINE_MARK = pathlib.Path("~/moonraker-env/.sovol-m1d-moonraker").expanduser()
+MAINLINE_NOTE = ("Mainline Moonraker: updated by the plugin that installed it, "
+                 "sovol-m1d-moonraker")
 # Update all never touches these. HydraKit itself goes last: its service
 # run can restart Moonraker when the update manager entries change.
 SKIP_ALL = ("system",) + SOVOL_APPS
@@ -128,6 +132,12 @@ def _pad_label(text: str, target: int) -> str:
 
 
 
+def sovol_note(name: str) -> str:
+    if name == "moonraker" and MAINLINE_MARK.exists():
+        return MAINLINE_NOTE
+    return SOVOL_NOTE
+
+
 def selection() -> pathlib.Path:
     return SELECTION
 
@@ -138,7 +148,8 @@ class SovolFirmwareApp:
 
     def _sovol_refuse(self, what: str) -> Any:
         raise self.server.error(  # type: ignore
-            f"{self.name} can't be {what} here. {SOVOL_NOTE}.", 400)  # type: ignore
+            f"{self.name} can't be {what} here. "  # type: ignore
+            f"{sovol_note(self.name)}.", 400)  # type: ignore
 
     async def refresh(self) -> None:
         # The installed version only: no fetch, so nothing is contacted
@@ -185,7 +196,7 @@ class SovolFirmwareApp:
             "channel_invalid": False,
             "git_messages": [],
             "warnings": [],
-            "anomalies": [SOVOL_NOTE],
+            "anomalies": [sovol_note(self.name)],  # type: ignore
             "rollback_version": status.get("version", "?"),
         })
         return status

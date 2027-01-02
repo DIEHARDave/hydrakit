@@ -18,9 +18,9 @@ with a macro, and Mainsail's update manager keeps HydraKit and the plugins up
 to date.
 
 HydraKit is not from Sovol. It leaves Sovol's Klipper, Moonraker and
-mainboard firmware as they are. Two plugins change Klipper files, and only if
-you turn them on: the heater limits fix (two files) and the skip object fix
-(one file).
+mainboard firmware as they are. Three plugins change them, and only if you
+turn them on: the heater limits fix (two Klipper files), the skip object fix
+(one Klipper file) and mainline Moonraker.
 
 ## Install
 
@@ -68,6 +68,7 @@ All of them are off until you turn them on with `PLUGINS`.
 | `printwarden-klipper` | The printer side of PrintWarden: bed check before a print, and the M1D's own spaghetti detection as an alert or a pause |
 | `sovol-m1d-heater-limits` | **Recommended for every M1D on firmware 1.8.4 or 1.8.6.** [Safety fix](https://github.com/DIEHARDave/sovol-m1d-heater-limits): turns Klipper's temperature range check back on for the bed and all seven nozzles, which Sovol's firmware turns off |
 | `sovol-m1d-skip-object` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Skip object fix](https://github.com/DIEHARDave/sovol-m1d-skip-object): **Exclude object** skips one object and the print carries on. Without it, skipping an object stops Klipper and ends the whole print. Passed a two-object print test on an emulated M1D with Sovol's Klipper, and is installed on a real one |
+| `sovol-m1d-moonraker` | **Experimental**, for firmware 1.8.4 and 1.8.6. [Mainline Moonraker](https://github.com/DIEHARDave/sovol-m1d-moonraker) 0.11.0 in place of Sovol's 0.9.3. Sovol's one addition, support for SovolSlicer files, is kept. Tested with an emulated M1D, not on a real one yet |
 | `mainsail` | The current Mainsail in place of the one in Sovol's firmware (2.13). Turning it off puts Sovol's back. With Fluidd on, [`WEB`](#mainsail-or-fluidd-on-port-80) swaps the two |
 | `fluidd` | Fluidd at `http://<printer-ip>:81`, beside Mainsail. [`WEB`](#mainsail-or-fluidd-on-port-80) swaps the two |
 | `hydrakit-remotescreen` | The printer's touchscreen in a browser at `http://<printer-ip>:8092`. View only unless you turn on `taps`; there is no password. Turns itself off with HelixScreen, which shares its screen itself |
@@ -97,6 +98,20 @@ then; `logs/hydrakit.log` has the warning.
 
 The skip object fix works the same way: heaters off first, Sovol's file back if
 Klipper doesn't become ready, and installed again after a firmware update.
+
+### Mainline Moonraker
+
+The installer puts Moonraker 0.11.0 in place, checks that it works with
+Klipper, and puts Sovol's version back by itself if it doesn't. Turn all
+heaters off first. It takes a few minutes, and the web page is gone for a
+moment when Moonraker restarts. Print history and settings stay.
+
+Sovol's firmware updates replace one Moonraker file with their own older copy.
+HydraKit puts the right one back about two minutes after the update. G-code
+files uploaded in those two minutes can miss their details (print time,
+pictures) until Moonraker restarts.
+
+New Moonraker versions come as updates of this plugin, after a test.
 
 ### Mainsail or Fluidd on port 80
 
@@ -142,7 +157,8 @@ offer to update or "recover" it, and that would throw those changes away.
 
 With HydraKit, Klipper and Moonraker are listed in the update manager but
 can't be updated, recovered or rolled back there, and "Update all" leaves
-them alone. The operating system's packages are not listed. If HydraKit's
+them alone. That also goes for [mainline Moonraker](#mainline-moonraker), which
+only its plugin updates. The operating system's packages are not listed. If HydraKit's
 Moonraker component ever fails to load, HydraKit turns the update manager
 off until it loads again.
 

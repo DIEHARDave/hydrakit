@@ -39,9 +39,9 @@ moonraker.conf. It remembers the other [include] lines that plugins or the
 owner added, and puts those back as well when Sovol's file returns.
 
 HydraKit never changes Sovol's Klipper and Moonraker: see
-moonraker/hydrakit.py. Two plugins patch Klipper files, and
-only if they are exactly the ones they were made for: sovol-m1d-heater-limits
-(two) and sovol-m1d-skip-object (one).
+moonraker/hydrakit.py. Three plugins do, and only if the files are exactly
+the ones they were made for: sovol-m1d-heater-limits (two Klipper files),
+sovol-m1d-skip-object (one) and sovol-m1d-moonraker (all of Moonraker).
 
 Standard library only (Python 3.9 on the M1D).
 """
